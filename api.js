@@ -5,9 +5,12 @@ let session=null;
 async function request(path,{method="GET",body,headers={},binary=false,auth=true}={}){
  const h={apikey:KEY,...headers};
  if(auth&&session)h.Authorization="Bearer "+session.access_token;
- if(body!==undefined&&!(body instanceof Blob)){h["Content-Type"]="application/json";body=JSON.stringify(body)}
- const r=await fetch(BASE+path,{method,headers:h,body,cache:"no-store"});
- if(!r.ok){let e;try{e=await r.json()}catch{};throw new Error(e?.message||e?.msg||e?.error_description||e?.error||("Error HTTP "+r.status))}
+ if(body!==undefined&&!(body instanceof Blob)&&!(body instanceof FormData)){h["Content-Type"]="application/json";body=JSON.stringify(body)}
+ let r;
+ try{r=await fetch(BASE+path,{method,headers:h,body,cache:"no-store"});}
+ catch(e){const target=path.startsWith("/storage/")?"almacenamiento de PDF":path.startsWith("/auth/")?"inicio de sesión":"base de datos";throw new Error("No se pudo conectar con "+target+" ("+method+"). Comprueba la conexión o prueba otra red autorizada. Detalle: "+e.message);}
+
+ if(!r.ok){let e;try{e=await r.json()}catch{};throw new Error("HTTP "+r.status+": "+(e?.message||e?.msg||e?.error_description||e?.error||"Error de Supabase"))}
  if(binary)return r.blob();if(r.status===204)return null;
  const t=await r.text();return t?JSON.parse(t):null;
 }
