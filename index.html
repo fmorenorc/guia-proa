@@ -185,13 +185,14 @@ function options(id,rows,first){const select=$(id);select.replaceChildren();if(f
 async function prepareInteractive(p,v){
  if(!adminMode||v.status!=="published")throw Error("Selecciona una edición publicada.");
  const drafts=versions.filter(x=>x.protocol_id===p.id&&x.status==="draft");
- const same=drafts.find(x=>x.pdf_path===v.pdf_path);
- if(same){await openVisualEditor(p,same);return}
- if(drafts.length)throw Error("Ya existe otro borrador de este protocolo. Revísalo antes de crear uno nuevo.");
- if(!confirm("Se creará un borrador interactivo con el mismo PDF, sin retirar la edición vigente. ¿Continuar?"))return;
+ if(drafts.length){if(drafts.length===1&&confirm("Ya existe un borrador de este protocolo. ¿Abrirlo para revisar su PDF y contenido?"))await openVisualEditor(p,drafts[0]);else status("Revisa los borradores existentes antes de crear otro.");return}
+ if(!confirm("Se creará un borrador con una copia idéntica del PDF, sin retirar la edición vigente. ¿Continuar?"))return;
  const rows=await rest("protocol_sections","version_id=eq."+v.id+"&order=sort_order");
  const sections=rows.map(s=>({title:s.title,page_number:s.page_number,content:Array.isArray(s.content)?s.content:[]}));
- const id=await rpc("proa_save_draft",{p_protocol:p.id,p_title:p.title,p_description:p.description||"",p_category:p.category_id,p_population:p.population,p_edition:v.edition||"No indicada",p_document_date:v.document_date||null,p_approval_date:v.approval_date||null,p_review_date:v.review_date||null,p_pdf_path:v.pdf_path,p_keywords:v.keywords||[],p_sections:sections});
+ const pdf=await pdfBlob(v.pdf_path);if(pdf.size>20971520||await pdf.slice(0,5).text()!=="%PDF-")throw Error("No se pudo verificar el PDF original.");
+ const path=crypto.randomUUID()+"/documento.pdf";const form=new FormData();form.append("cacheControl","0");form.append("",new Blob([pdf],{type:"application/pdf"}),"documento.pdf");
+ status("Preparando una copia privada del PDF existente…");await request("/storage/v1/object/protocolos/"+storagePath(path),{method:"POST",body:form,headers:{"x-upsert":"false"}});
+ status("Creando borrador de consulta rápida…");let id;try{id=await rpc("proa_save_draft",{p_protocol:p.id,p_title:p.title,p_description:p.description||"",p_category:p.category_id,p_population:p.population,p_edition:v.edition||"No indicada",p_document_date:v.document_date||null,p_approval_date:v.approval_date||null,p_review_date:v.review_date||null,p_pdf_path:path,p_keywords:v.keywords||[],p_sections:sections})}catch(e){throw Error("No se pudo confirmar la creación del borrador. Actualiza el listado antes de volver a intentarlo. Puede haber quedado una copia privada del PDF. "+e.message)};
  try{await load()}catch(e){throw Error("Borrador creado. Actualiza el listado antes de volver a intentarlo. "+e.message)}
  const draft=versions.find(x=>x.id===id&&x.status==="draft");if(!draft)throw Error("Actualiza el listado para localizar el borrador creado.");
  await openVisualEditor(p,draft);
