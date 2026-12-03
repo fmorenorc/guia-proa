@@ -8,7 +8,7 @@ async function request(path,{method="GET",body,headers={},binary=false,auth=true
  if(body!==undefined&&!(body instanceof Blob)&&!(body instanceof FormData)){h["Content-Type"]="application/json";body=JSON.stringify(body)}
  let r;
  try{r=await fetch(BASE+path,{method,headers:h,body,cache:"no-store"});}
- catch(e){const target=path.startsWith("/storage/")?"almacenamiento de PDF":path.startsWith("/auth/")?"inicio de sesión":"base de datos";throw new Error("No se pudo conectar con "+target+" ("+method+"). Comprueba la conexión o prueba otra red autorizada. Detalle: "+e.message);}
+ catch(e){const target=path.startsWith("/storage/")?"almacenamiento de PDF":path.startsWith("/auth/")?"inicio de sesión":"base de datos";const err=new Error("No se pudo conectar con "+target+" ("+method+"). "+(path.includes("/rpc/")?"Operación: "+path.split("/rpc/")[1]+". ":"")+(method==="GET"?"":"No se ha podido confirmar si se guardó el cambio. ")+"Detalle: "+e.message);err.networkFailure=true;throw err;}
 
  if(!r.ok){let e;try{e=await r.json()}catch{};throw new Error("HTTP "+r.status+": "+(e?.message||e?.msg||e?.error_description||e?.error||"Error de Supabase"))}
  if(binary)return r.blob();if(r.status===204)return null;
