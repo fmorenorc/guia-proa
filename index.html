@@ -117,9 +117,11 @@ function clinicalSpans(line){
  const doseRx=new RegExp("(?:[<>≤≥]\\s*)?"+number+"\\s*(?:mg|g|mcg|µg|UI)(?![\\p{L}])(?:\\s*\\/\\s*(?:kg|m²|m2|d[ií]a|min|h|"+number+"\\s*h))*","giu");
  // Highlight dose units, duration and explicitly written route/frequency, not generic percentages or isolated numbers.
  for(const m of line.matchAll(doseRx))add(m.index,m.index+m[0].length,"dose");
- const timeRx=new RegExp("\\b(?:cada\\s+"+number+"\\s*h|"+number+"\\s*(?:d[ií]as?|semanas?)|dosis [uú]nica(?: diaria)?|(?:IV|IM|VO)(?![\\p{L}])|v[ií]a (?:oral|intravenosa|intramuscular)|perfusi[oó]n (?:extendida|prolongada|continua))","giu");
+ const timeRx=new RegExp("\\b(?:cada\\s+"+number+"\\s*h|"+number+"\\s*(?:d[ií]as?|semanas?)|dosis [uú]nica(?: diaria)?|(?:IV|IM|VO)(?![\\p{L}])(?:\\s*\\/\\s*"+number+"\\s*h)?|v[ií]a (?:oral|intravenosa|intramuscular)|perfusi[oó]n (?:extendida|prolongada|continua))","giu");
  for(const m of line.matchAll(timeRx))add(m.index,m.index+m[0].length,"regimen");
  for(const m of line.matchAll(/\b(?:contraindicad[oa]s?|no administrar|no utilizar|no usar|evitar|suspender|solo si|excepto|no indicada?|no indicado)\b/giu))add(m.index,m.index+m[0].length,"warning");
+ const renalRx=new RegExp("\\b(?:ClCr|CrCl|FG|TFG|FGe)\\s*(?:[<>≤≥]=?\\s*)?"+number+"\\s*(?:ml\\s*\\/\\s*min)(?:\\s*\\/\\s*1[.,]73\\s*m[²2])?","giu");
+ for(const m of line.matchAll(renalRx))add(m.index,m.index+m[0].length,"warning");
  // Do not infer clinical facts, split combinations or reorder alternatives.
  ranges.sort((x,y)=>x.start-y.start||y.end-x.end);
  const out=[];for(const x of ranges){const last=out[out.length-1];if(last&&x.start<last.end){if(x.end>last.end)last.end=x.end;continue}out.push({...x})}return out;
