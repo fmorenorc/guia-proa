@@ -68,9 +68,15 @@ function storeIds(key,value){try{localStorage.setItem("guia-proa:"+key,JSON.stri
 function remember(p,v){if(v.status!=="published"||!cats.some(c=>c.id===p.category_id&&c.active))return;recent=[p.id,...recent.filter(id=>id!==p.id)].slice(0,12);storeIds("recent",recent);render()}
 function toggleFavorite(id){favorites=favorites.includes(id)?favorites.filter(x=>x!==id):[...favorites,id].slice(-100);storeIds("favorites",favorites);render()}
 function matchesPopulation(p,scope){return (scope==="Adultos"||scope==="Pediatría")&&(p.population===scope||p.population==="Ambos")}
-function visiblePairs(){return catalogue.map(p=>({p,v:versions.find(v=>v.protocol_id===p.id&&v.status==="published")})).filter(({p,v})=>v&&cats.some(c=>c.id===p.category_id&&c.active))}
+function publishedPairs(){return catalogue.map(p=>({p,v:versions.find(v=>v.protocol_id===p.id&&v.status==="published")})).filter(({p,v})=>v&&cats.some(c=>c.id===p.category_id&&c.active))}
 function searchableSection(s){return norm([s.title,...(Array.isArray(s.content)?s.content.flatMap(b=>[b.heading,b.summary,b.text]):[])].filter(Boolean).join(" "))}
 function matchingSections(v,words,metadata){return (sectionIndex.get(v.id)||[]).filter(s=>words.every(w=>(metadata+" "+searchableSection(s)).includes(w))&&words.some(w=>searchableSection(s).includes(w)))}
+function safeForReader(p,v,rows){
+ return v.status==="published" && !!v.visual_reviewed_at && !!rows?.length &&
+ rows.every(s=>Array.isArray(s.content)&&s.content.length&&!s.content.some(b=>b.heading?.includes("pendiente de organizar"))) &&
+ !/\bhulp\b|\bla[\s_-]*paz\b|saludmadrid|madrid\.org|https?:\/\/[^"\s]*\.pdf/i.test(JSON.stringify([p,v,rows]));
+}
+function visiblePairs(){return publishedPairs().filter(({p,v})=>adminMode||safeForReader(p,v,sectionIndex.get(v.id)))}
 function sortLatest(a,b){return String(b.v.published_at||b.v.created_at||"").localeCompare(String(a.v.published_at||a.v.created_at||""))}
 function renderQuick(pairs,home){$("fav-count").textContent=String(pairs.filter(x=>favorites.includes(x.p.id)).length);$("recent-count").textContent=String(pairs.filter(x=>recent.includes(x.p.id)).length);$("latest-list").replaceChildren();$("latest-section").hidden=!home||!pairs.length;if(!home)return;for(const {p,v} of [...pairs].sort(sortLatest).slice(0,3)){const b=el("button",undefined,"latest-item");b.type="button";const textBox=el("span");textBox.append(el("strong",p.title),el("small",catName(p.category_id)+" · "+(p.population==="Ambos"?"Adultos y Pediatría":p.population)+" · "+versionLabel(v)));b.append(el("span","▤","latest-icon"),textBox);b.onclick=()=>details(p,v).catch(e=>alert(e.message));$("latest-list").append(b)}}
 function openMode(mode){if(!populationScope)return;readerMode=mode;selected="";$("query").value="";render();window.scrollTo(0,0);$("results-title").focus({preventScroll:true})}
@@ -87,7 +93,7 @@ function render(){
  $("reader-view").classList.toggle("category-open",!!activeCategory);$("reader-view").classList.toggle("reader-mode",subview);$("reader-view").classList.toggle("searching",searching);
  $("home-hero").hidden=landing||subview;$("clear").hidden=!searching;$("home-categories").hidden=landing||subview;$("quick-access").hidden=landing||subview;$("category-nav").hidden=landing||!subview;
  $("results-title").textContent=activeCategory?activeCategory.name:readerMode==="favorites"?"Mis favoritos":readerMode==="recent"?"Consultas recientes":readerMode==="latest"?"Últimas actualizaciones":searching?"Resultados de búsqueda":"Protocolos disponibles";
- $("search-hint").textContent=words.length?(indexState==="ready"?"Busca en títulos y apartados interactivos. Los PDF sin contenido interactivo se buscan por título y datos asociados.":indexState==="error"?"No se pudo cargar el índice clínico. Se muestran coincidencias de títulos y datos asociados.": "Cargando índice de apartados; los resultados pueden estar incompletos."):"";
+ $("search-hint").textContent=words.length?(indexState==="ready"?"Busca en títulos y apartados interactivos.":indexState==="error"?"No se pudo cargar el índice clínico. Se muestran coincidencias de títulos y datos asociados.": "Cargando índice de apartados; los resultados pueden estar incompletos."):"";
  $("categories").replaceChildren();
  const published=versions.filter(v=>v.status==="published");
 
@@ -97,10 +103,10 @@ function render(){
  let found=pairs.filter(({p,v})=>{const meta=norm([p.title,p.description,catName(p.category_id),...(v.keywords||[])].join(" "));const sections=sectionIndex.get(v.id)||[];return (!selected||categoryGroup(p.category_id)===selected)&&(!words.length||words.every(w=>meta.includes(w)||sections.some(s=>searchableSection(s).includes(w))))&&(!readerMode||readerMode==="latest"||(readerMode==="favorites"?favorites:recent).includes(p.id))});
  if(readerMode==="latest")found.sort(sortLatest);if(readerMode==="recent")found.sort((a,b)=>recent.indexOf(a.p.id)-recent.indexOf(b.p.id));
  $("count").textContent=found.length+" protocolo"+(found.length===1?"":"s");$("results").replaceChildren();
- for(const {p,v} of found){const r=el("article",undefined,"result"),info=el("div",undefined,"result-info"),buttons=el("div",undefined,"actions");const sections=sectionIndex.get(v.id)||[],visual=sections.some(s=>Array.isArray(s.content)&&s.content.length);const tag=el("span",p.population==="Ambos"?"Adultos y Pediatría":p.population,"population-tag");tag.dataset.pop=p.population;info.append(el("span",visual?"Consulta rápida + PDF":indexState==="ready"?"PDF":"Protocolo","result-kind"),tag,el("h3",p.title),el("span",catName(p.category_id)+" · "+versionLabel(v),"small"));
+ for(const {p,v} of found){const r=el("article",undefined,"result"),info=el("div",undefined,"result-info"),buttons=el("div",undefined,"actions");const sections=sectionIndex.get(v.id)||[],visual=sections.some(s=>Array.isArray(s.content)&&s.content.length);const tag=el("span",p.population==="Ambos"?"Adultos y Pediatría":p.population,"population-tag");tag.dataset.pop=p.population;info.append(el("span",!adminMode?"Consulta rápida":visual?"Consulta rápida + PDF":indexState==="ready"?"PDF":"Protocolo","result-kind"),tag,el("h3",p.title),el("span",catName(p.category_id)+" · "+versionLabel(v),"small"));
  if(words.length){const hits=matchingSections(v,words,norm([p.title,p.description,catName(p.category_id),...(v.keywords||[])].join(" ")));if(hits.length){const wrap=el("div",undefined,"matches");wrap.append(el("span","Apartados coincidentes","matches-label"));for(const s of hits.slice(0,5))wrap.append(action(s.title,()=>details(p,v,s.id),"match-button"));if(hits.length>5)wrap.append(el("span","+"+(hits.length-5)+" apartados","small"));info.append(wrap)}}
  const star=action(favorites.includes(p.id)?"★":"☆",()=>toggleFavorite(p.id),"plain star-button");star.setAttribute("aria-label",favorites.includes(p.id)?"Quitar de favoritos":"Añadir a favoritos");star.setAttribute("aria-pressed",String(favorites.includes(p.id)));
- buttons.append(star);if(visual||indexState!=="ready")buttons.append(action(visual?"Consulta rápida":"Consultar",()=>details(p,v),"primary"));buttons.append(action("Ver PDF",async()=>{await pdfOpen(v.pdf_path);remember(p,v)},visual||indexState!=="ready"?"plain":"primary"));r.append(info,buttons);$("results").append(r)}
+ buttons.append(star);if(visual||indexState!=="ready")buttons.append(action(visual?"Consulta rápida":"Consultar",()=>details(p,v),"primary"));if(adminMode)buttons.append(action("Ver PDF",async()=>{await pdfOpen(v.pdf_path);remember(p,v)},visual||indexState!=="ready"?"plain":"primary"));r.append(info,buttons);$("results").append(r)}
  if(!found.length)$("results").append(el("div",readerMode==="favorites"?"Todavía no tienes favoritos. Marca la estrella de un protocolo para guardarlo.":readerMode==="recent"?"Tus próximas consultas aparecerán aquí.": "No hay protocolos publicados disponibles para esta búsqueda.","empty"));
 }
 async function openPage(v,page){const blob=await pdfBlob(v.pdf_path);const url=URL.createObjectURL(blob);const a=el("a");a.href=url+"#page="+page;a.target="_blank";a.rel="noopener noreferrer";document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),120000)}
@@ -159,16 +165,17 @@ function displaySections(body,sections,v,preview=false,initialId=null){
  body.append(el("h3","Apartados clínicos"));
  const nav=el("div",undefined,"visual-nav"),content=el("div",undefined,"visual-content");body.append(nav,content);
  const buttons=[];
- function choose(s,i,scroll=true){buttons.forEach((b,j)=>b.setAttribute("aria-pressed",String(i===j)));const heading=el("div",undefined,"section-heading-clinical");heading.append(sectionSymbol(s.title),el("h2",s.title));content.replaceChildren(heading);const blocks=Array.isArray(s.content)?s.content:[],grid=el("div",undefined,"clinical-grid");for(const b of blocks){grid.append(displayBlock(b))}if(blocks.length)content.append(grid);else content.append(el("p","Consulta el apartado en el documento original."));if(!preview){const source=action("Ver apartado en PDF",()=>openPage(v,s.page_number),"plain section-source");source.prepend(sectionSymbol("Documento").firstChild);content.append(source)}if(scroll)content.scrollIntoView({block:"start",behavior:"smooth"})}
+ function choose(s,i,scroll=true){buttons.forEach((b,j)=>b.setAttribute("aria-pressed",String(i===j)));const heading=el("div",undefined,"section-heading-clinical");heading.append(sectionSymbol(s.title),el("h2",s.title));content.replaceChildren(heading);const blocks=Array.isArray(s.content)?s.content:[],grid=el("div",undefined,"clinical-grid");for(const b of blocks){grid.append(displayBlock(b))}if(blocks.length)content.append(grid);else content.append(el("p","Consulta el apartado en el documento original."));if(adminMode&&!preview){const source=action("Ver apartado en PDF",()=>openPage(v,s.page_number),"plain section-source");source.prepend(sectionSymbol("Documento").firstChild);content.append(source)}if(scroll)content.scrollIntoView({block:"start",behavior:"smooth"})}
  sections.forEach((s,i)=>{const b=el("button");b.type="button";b.append(sectionSymbol(s.title),el("span",s.title,"section-label"));b.setAttribute("aria-pressed","false");b.onclick=()=>choose(s,i);buttons.push(b);nav.append(b)});
  const initial=Math.max(0,sections.findIndex(s=>s.id===initialId));choose(sections[initial],initial,false);body.append(el("p","Consulta rápida: revisa la información ampliada y las condiciones y excepciones del PDF original.","visual-reference-note"));
 }
 async function details(p,v,initialId=null){
- const sections=await rest("protocol_sections","version_id=eq."+v.id+"&order=sort_order");
+ const sections=adminMode?await rest("protocol_sections","version_id=eq."+v.id+"&order=sort_order"):sectionIndex.get(v.id);
+ if(!adminMode&&!safeForReader(p,v,sections))return;
  remember(p,v);
  showDialog(p.title,versionLabel(v)+" · "+p.population);
  const body=$("detail-body");const populationBanner=el("p","Población del protocolo: "+(p.population==="Ambos"?"Adultos y Pediatría":p.population),"population-detail");populationBanner.dataset.pop=p.population;body.append(populationBanner);if(p.description)body.append(el("p",p.description));
- const controls=el("div",undefined,"visual-bar");controls.append(action("Ver PDF",()=>pdfOpen(v.pdf_path),"plain"),action("Descargar PDF",()=>pdfOpen(v.pdf_path,true,p.title)));body.append(controls);
+ if(adminMode){const controls=el("div",undefined,"visual-bar");controls.append(action("Ver PDF",()=>pdfOpen(v.pdf_path),"plain"),action("Descargar PDF",()=>pdfOpen(v.pdf_path,true,p.title)));body.append(controls);}
  if(v.status!=="published")body.append(el("p","Borrador: contenido no validado para uso asistencial.","visual-note"));
  displaySections(body,sections,v,false,initialId);
  if(adminMode&&v.status==="draft"&&sections.some(s=>Array.isArray(s.content)&&s.content.length)){
@@ -177,10 +184,10 @@ async function details(p,v,initialId=null){
 }
 async function load(){
  const generation=++loadGeneration;sectionIndex=new Map();indexState="loading";catalogueState="loading";
- const data=await Promise.all([rest("categories","select=*&order=sort_order"),rest("protocols","select=*&order=title"),rest("protocol_versions","select=*&order=created_at.desc")]);if(generation!==loadGeneration)return;
- [cats,catalogue,versions]=data;catalogueState="ready";render();if(adminMode)renderAdmin();
- const ids=visiblePairs().map(x=>x.v.id),map=new Map();
- try{for(let i=0;i<ids.length;i+=20){const chunk=ids.slice(i,i+20);for(let offset=0;;offset+=200){const rows=await rest("protocol_sections","select=id,version_id,title,page_number,sort_order,content&version_id=in.("+chunk.join(",")+")&order=version_id.asc,sort_order.asc,id.asc&limit=200&offset="+offset);if(generation!==loadGeneration)return;for(const s of rows){if(!map.has(s.version_id))map.set(s.version_id,[]);map.get(s.version_id).push(s)}if(rows.length<200)break;}}if(generation!==loadGeneration)return;sectionIndex=map;indexState="ready";render()}catch(e){if(generation===loadGeneration){indexState="error";render();console.warn("Índice clínico no disponible",e.message)}}
+ const data=await Promise.all([rest("categories","select=*&order=sort_order"),rest("protocols",adminMode?"select=*&order=title":"select=id,title,description,category_id,population&order=title"),rest("protocol_versions",adminMode?"select=*&order=created_at.desc":"select=id,protocol_id,edition,document_date,status,published_at,created_at,keywords,visual_reviewed_at&status=eq.published&visual_reviewed_at=not.is.null&order=created_at.desc")]);if(generation!==loadGeneration)return;
+ [cats,catalogue,versions]=data;catalogueState=adminMode?"ready":"loading";render();if(adminMode)renderAdmin();
+ const ids=publishedPairs().map(x=>x.v.id),map=new Map();
+ try{for(let i=0;i<ids.length;i+=20){const chunk=ids.slice(i,i+20);for(let offset=0;;offset+=200){const rows=await rest("protocol_sections","select=id,version_id,title,page_number,sort_order,content&version_id=in.("+chunk.join(",")+")&order=version_id.asc,sort_order.asc,id.asc&limit=200&offset="+offset);if(generation!==loadGeneration)return;for(const s of rows){if(!map.has(s.version_id))map.set(s.version_id,[]);map.get(s.version_id).push(s)}if(rows.length<200)break;}}if(generation!==loadGeneration)return;sectionIndex=map;catalogueState="ready";indexState="ready";render()}catch(e){if(generation===loadGeneration){indexState="error";if(!adminMode)catalogueState="error";render();console.warn("Índice clínico no disponible",e.message)}}
 }
 function options(id,rows,first){const select=$(id);select.replaceChildren();if(first!==undefined)select.append(new Option(first,""));for(const [v,t] of rows)select.append(new Option(t,v))}
 async function prepareInteractive(p,v){
